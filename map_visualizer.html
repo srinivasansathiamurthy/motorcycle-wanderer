@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Location Analyzer</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet Map Library -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <style>
+        /* Set a default size for the map */
+        #map { 
+            height: 100vh; 
+            width: 100%;
+        }
+        /* Custom Leaflet Icon Styles */
+        .custom-icon {
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+        }
+        .custom-icon.selected {
+            border: 3px solid black !important;
+            box-shadow: 0 0 10px 3px #000;
+        }
+        .custom-icon.hidden-category {
+            display: none !important;
+        }
+        .leaflet-popup-content-wrapper {
+            border-radius: 8px;
+        }
+        .leaflet-popup-content {
+            margin: 12px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        .popup-title {
+            font-weight: 700;
+            font-size: 1.1rem;
+            margin-bottom: 5px;
+        }
+        .popup-type {
+            font-style: italic;
+            color: #555;
+            margin-bottom: 8px;
+            text-transform: capitalize;
+        }
+        .popup-link {
+            color: #007bff;
+            text-decoration: none;
+        }
+        /* Legend styles */
+        #legend {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            z-index: 1000;
+            max-width: 200px;
+        }
+        #legend h3 {
+            font-weight: bold;
+            margin-bottom: 10px;
+            font-size: 1.1rem;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 8px 0;
+            cursor: pointer;
+            user-select: none;
+        }
+        .legend-item:hover {
+            background: #f0f0f0;
+            padding: 2px;
+            margin: 6px -2px;
+            border-radius: 4px;
+        }
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            margin-right: 10px;
+            border: 2px solid white;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+        .legend-item.disabled .legend-color {
+            opacity: 0.3;
+        }
+        .legend-item.disabled .legend-text {
+            text-decoration: line-through;
+            opacity: 0.5;
+        }
+        /* Weather tooltip */
+        .weather-tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            z-index: 10000;
+            pointer-events: none;
+            max-width: 280px;
+        }
+        .weather-tooltip.persistent {
+            pointer-events: auto;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+        }
+        .weather-tooltip h4 {
+            font-weight: bold;
+            margin-bottom: 8px;
+            font-size: 1rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+            padding-bottom: 5px;
+        }
+        .weather-current {
+            margin-bottom: 10px;
+            padding: 5px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+        }
+        .weather-day {
+            margin: 5px 0;
+            padding: 5px;
+            border-left: 2px solid rgba(255, 255, 255, 0.3);
+            padding-left: 8px;
+        }
+        .weather-day:last-child {
+            border-bottom: none;
+        }
+        .weather-label {
+            font-weight: 600;
+            color: #87ceeb;
+        }
+        .close-weather-btn {
+            position: absolute;
+            top: 5px;
+            right: 10px;
+            cursor: pointer;
+            color: #ccc;
+            font-size: 1.2rem;
+            font-weight: bold;
+        }
+        .close-weather-btn:hover {
+            color: #fff;
+        }
+        /* Added for loading state */
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-left-color: #09f;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 1rem auto;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        /* Time bubble styles for events */
+        .time-bubble {
+            background: #ffc0cb;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            font-size: 0.7rem;
+            font-weight: bold;
+            color: #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+            position: absolute;
+            transform: translate(5px, -5px);
+            z-index: 1001;
+        }
+        /* Lattice point styles */
+        .lattice-point-clicked {
+            stroke: #ff0000;
+            stroke-width: 2;
+            fill-opacity: 0.8;
+        }
+    </style>
+</head>
+<body class="font-sans antialiased">
+    
+    <!-- Info/Prompt Panel -->
+    <div id="info-panel" class="absolute top-4 left-1/2 -translate-x-1/2 z-[1000] bg-white p-6 rounded-lg shadow-xl w-full max-w-md hidden">
+        <h3 id="info-title" class="text-xl font-bold mb-4"></h3>
+        <div id="info-body"></div>
+        <div id="info-inputs" class="mt-4 space-y-3"></div>
+        <div id="info-buttons" class="mt-6 flex justify-end space-x-3"></div>
+    </div>
+    
+    <!-- Travel Time Panel -->
+    <div id="travel-panel" class="absolute bottom-4 left-1/2 -translate-x-1/2 z-[1000] bg-white p-4 rounded-lg shadow-xl hidden text-center">
+        <p class="font-semibold">Travel Information</p>
+        <span id="travel-time-text">Calculating...</span>
+        <button onclick="document.getElementById('travel-panel').classList.add('hidden')" class="ml-4 text-gray-400 hover:text-gray-700">&times;</button>
+    </div>
+
+    <!-- Legend -->
+    <div id="legend" class="hidden">
+        <h3>Map Legend</h3>
+        <p class="text-xs text-gray-600 mb-3">Right-click to toggle</p>
+        <div id="legend-items"></div>
+    </div>
+
+    <!-- Weather Tooltip (hidden by default) -->
+    <div id="weather-tooltip" class="weather-tooltip hidden"></div>
+
+    <!-- The Map -->
+    <div id="map"></div>
+
+    <script>
+        // --- Global Variables ---
+        let map;
+        let globalState = {}; // Holds the state from the backend
+        let selectedPoints = [];
+        let rightClickedPoints = [];
+        let hiddenCategories = new Set(); // Track which categories are hidden
+        let allMarkers = []; // Store all markers for filtering
+        let latticeMarkers = []; // Store lattice point markers
+        let persistentWeatherTooltip = null; // Track if a tooltip is persistent
+        let clickedLatticePoint = null; // Track clicked lattice point
+        const layerGroups = {
+            initial: L.layerGroup(),
+            lattice: L.layerGroup(),
+            data: L.layerGroup(),
+        };
+        const API_URL = "http://127.0.0.1:5000";
+
+        // Category colors
+        const categoryColors = {
+            'cafes': '#6f4e37', // Brown
+            'restaurants': '#ff4500', // OrangeRed
+            'museums': '#483d8b', // DarkSlateBlue
+            'sightseeing': '#da70d6', // Orchid
+            'gas_stations': '#808080', // Gray
+            'hotels': '#008080', // Teal
+            'weather': '#1e90ff', // DodgerBlue
+        };
+
+        // --- Map Initialization ---
+        function initMap() {
+            map = L.map('map').setView([48.8584, 2.3522], 13); // Default to Paris
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(map);
+            
+            // Add layer groups to map
+            for (const key in layerGroups) {
+                layerGroups[key].addTo(map);
+            }
+            
+            // Add click handler to map to close persistent weather tooltip
+            map.on('click', function(e) {
+                // Check if click is on empty space (not on a marker)
+                if (!e.originalEvent.defaultPrevented) {
+                    closePersistentWeatherTooltip();
+                }
+            });
+        }
+
+        // --- Legend Functions ---
+        function createLegend() {
+            const legendItems = document.getElementById('legend-items');
+            legendItems.innerHTML = '';
+            
+            // Get unique categories from the data
+            const categories = new Set();
+            if (globalState.all_fetched_data) {
+                globalState.all_fetched_data.forEach(item => {
+                    if (item.data_type) categories.add(item.data_type);
+                });
+            }
+            
+            // // Add weather if we have weather data
+            // if (globalState.weather_by_point && Object.keys(globalState.weather_by_point).length > 0) {
+            //     categories.add('weather');
+            // }
+            
+            // Create legend items
+            categories.forEach(category => {
+                const div = document.createElement('div');
+                div.className = 'legend-item';
+                div.dataset.category = category;
+                
+                const colorDiv = document.createElement('div');
+                colorDiv.className = 'legend-color';
+                colorDiv.style.backgroundColor = categoryColors[category] || '#333333';
+                
+                const textDiv = document.createElement('div');
+                textDiv.className = 'legend-text';
+                textDiv.textContent = category.charAt(0).toUpperCase() + category.slice(1);
+                
+                div.appendChild(colorDiv);
+                div.appendChild(textDiv);
+                
+                // Add right-click handler
+                div.addEventListener('contextmenu', (e) => {
+                    e.preventDefault();
+                    toggleCategory(category);
+                });
+                
+                legendItems.appendChild(div);
+            });
+            
+            // Show legend
+            document.getElementById('legend').classList.remove('hidden');
+        }
+
+        function toggleCategory(category) {
+            const legendItem = document.querySelector(`.legend-item[data-category="${category}"]`);
+            
+            if (hiddenCategories.has(category)) {
+                // Show category
+                hiddenCategories.delete(category);
+                legendItem.classList.remove('disabled');
+                
+                // Show markers of this category
+                allMarkers.forEach(markerData => {
+                    if (markerData.category === category) {
+                        markerData.marker.getElement()?.classList.remove('hidden-category');
+                    }
+                });
+            } else {
+                // Hide category
+                hiddenCategories.add(category);
+                legendItem.classList.add('disabled');
+                
+                // Hide markers of this category
+                allMarkers.forEach(markerData => {
+                    if (markerData.category === category) {
+                        markerData.marker.getElement()?.classList.add('hidden-category');
+                    }
+                });
+            }
+        }
+
+        // --- Weather Tooltip Functions ---
+        function formatWeatherData(weatherData) {
+            if (!weatherData || weatherData.error) {
+                return '<p>Weather data unavailable</p>';
+            }
+            
+            let html = '<h4>Weather Forecast</h4>';
+            
+            if (weatherData.current) {
+                const curr = weatherData.current;
+                html += '<div class="weather-current">';
+                html += '<div><span class="weather-label">Now:</span> ' + curr.temperature + '°</div>';
+                html += '<div>' + curr.conditions + '</div>';
+                if (curr.feels_like && curr.feels_like !== curr.temperature) {
+                    html += '<div><span class="weather-label">Feels Like:</span> ' + curr.feels_like + '°</div>';
+                }
+                html += '<div><span class="weather-label">Wind:</span> ' + curr.wind + '</div>';
+                html += '<div><span class="weather-label">Humidity:</span> ' + curr.humidity + '</div>';
+                if (curr.precipitation && curr.precipitation !== '0%') {
+                    html += '<div><span class="weather-label">Precip:</span> ' + curr.precipitation + '</div>';
+                }
+                html += '</div>';
+            }
+            
+            if (weatherData.forecast && weatherData.forecast.length > 0) {
+                html += '<div style="margin-top: 10px;">';
+                weatherData.forecast.forEach(day => {
+                    html += '<div class="weather-day">';
+                    html += '<div><span class="weather-label">' + day.day + ':</span></div>';
+                    html += '<div>' + day.weather + '</div>';
+                    html += '<div>H: ' + day.temperature_high + '° / L: ' + day.temperature_low + '°</div>';
+                    if (day.precipitation && day.precipitation !== 'N/A') {
+                        html += '<div><span class="weather-label">Precip:</span> ' + day.precipitation + '</div>';
+                    }
+                    html += '</div>';
+                });
+                html += '</div>';
+            }
+            
+            return html;
+        }
+
+        function showWeatherTooltip(e, coords, isPersistent = false) {
+            const key = `${coords[0]},${coords[1]}`;
+            const weatherData = globalState.weather_by_point?.[key];
+            
+            if (!weatherData) {
+                return;
+            }
+            
+            // Don't show hover tooltip if we have a persistent one
+            if (persistentWeatherTooltip && !isPersistent) {
+                return;
+            }
+            
+            const tooltip = document.getElementById('weather-tooltip');
+            
+            let html = formatWeatherData(weatherData);
+            
+            if (isPersistent) {
+                html = '<span class="close-weather-btn" onclick="closePersistentWeatherTooltip()">&times;</span>' + html;
+                tooltip.classList.add('persistent');
+                persistentWeatherTooltip = coords;
+            } else {
+                tooltip.classList.remove('persistent');
+            }
+            
+            tooltip.innerHTML = html;
+            
+            // Position the tooltip
+            if (e.containerPoint) {
+                // Leaflet event
+                tooltip.style.left = e.containerPoint.x + 15 + 'px';
+                tooltip.style.top = e.containerPoint.y + 15 + 'px';
+            } else if (e.originalEvent) {
+                // DOM event
+                tooltip.style.left = e.originalEvent.pageX + 15 + 'px';
+                tooltip.style.top = e.originalEvent.pageY + 15 + 'px';
+            }
+            
+            tooltip.classList.remove('hidden');
+        }
+
+        function hideWeatherTooltip() {
+            // Only hide if not persistent
+            if (!persistentWeatherTooltip) {
+                document.getElementById('weather-tooltip').classList.add('hidden');
+            }
+        }
+
+        function closePersistentWeatherTooltip() {
+            const tooltip = document.getElementById('weather-tooltip');
+            tooltip.classList.add('hidden');
+            tooltip.classList.remove('persistent');
+            persistentWeatherTooltip = null;
+            
+            // Reset clicked lattice point style
+            if (clickedLatticePoint) {
+                clickedLatticePoint.setStyle({
+                    radius: 4,
+                    color: '#ff6600',
+                    fillColor: '#ff6600',
+                    fillOpacity: 0.5,
+                    weight: 1,
+                });
+                clickedLatticePoint = null;
+            }
+        }
+
+        // --- Visualization Functions ---
+
+        /**
+         * Clears all data from the map layers.
+         */
+        function clearMap() {
+            for (const key in layerGroups) {
+                layerGroups[key].clearLayers();
+            }
+            selectedPoints = [];
+            rightClickedPoints = [];
+            allMarkers = [];
+            latticeMarkers = [];
+            hiddenCategories.clear();
+            persistentWeatherTooltip = null;
+            clickedLatticePoint = null;
+            document.getElementById('legend').classList.add('hidden');
+            document.getElementById('weather-tooltip').classList.add('hidden');
+        }
+
+        /**
+         * Draws the initial two points and the circle.
+         */
+        function drawInitialPointsAndCircle(coords1, coords2, midpoint, radiusMiles) {
+            layerGroups.initial.clearLayers();
+            
+            const point1 = L.marker(coords1).addTo(layerGroups.initial);
+            const point2 = L.marker(coords2).addTo(layerGroups.initial);
+            
+            // Convert miles to meters for Leaflet (1 mile = 1609.34 meters)
+            const circle = L.circle(midpoint, {
+                radius: radiusMiles * 1609.34,
+                color: '#3388ff',
+                fillColor: '#3388ff',
+                fillOpacity: 0.1,
+                weight: 2,
+            }).addTo(layerGroups.initial);
+            
+            map.fitBounds(circle.getBounds().pad(0.1));
+        }
+
+        /**
+         * Draws the lattice points on the map with weather hover and click.
+         */
+        function drawLattice(points) {
+            layerGroups.lattice.clearLayers();
+            latticeMarkers = [];
+            
+            points.forEach(point => {
+                const marker = L.circleMarker(point, {
+                    radius: 4,
+                    color: '#ff6600',
+                    fillColor: '#ff6600',
+                    fillOpacity: 0.5,
+                    weight: 1,
+                });
+                
+                // Add hover for weather (temporary tooltip)
+                marker.on('mouseover', (e) => {
+                    if (!persistentWeatherTooltip) {
+                        showWeatherTooltip(e, point, false);
+                    }
+                });
+                marker.on('mouseout', hideWeatherTooltip);
+                
+                // Add click for persistent weather tooltip
+                marker.on('click', (e) => {
+                    L.DomEvent.stopPropagation(e); // Prevent map click
+                    
+                    // Close any existing persistent tooltip
+                    closePersistentWeatherTooltip();
+                    
+                    // Show persistent tooltip
+                    showWeatherTooltip(e, point, true);
+                    
+                    // Update marker style
+                    marker.setStyle({
+                        radius: 6,
+                        color: '#ff0000',
+                        fillColor: '#ff6600',
+                        fillOpacity: 0.8,
+                        weight: 2,
+                    });
+                    
+                    clickedLatticePoint = marker;
+                });
+                
+                marker.addTo(layerGroups.lattice);
+                latticeMarkers.push(marker);
+            });
+        }
+        
+        /**
+         * Gets a colored icon based on data type.
+         */
+        function getIconForType(type) {
+            const color = categoryColors[type] || '#333333';
+            
+            // Create a DivIcon
+            return L.divIcon({
+                className: 'custom-icon',
+                html: `<div style="background-color: ${color}; width: 12px; height: 12px; border-radius: 50%;"></div>`,
+                iconSize: [12, 12],
+                iconAnchor: [6, 6]
+            });
+        }
+
+        /**
+         * Draws all the fetched data points on the map.
+         */
+        function drawDataPoints(data) {
+            layerGroups.data.clearLayers();
+            allMarkers = [];
+            
+            data.forEach((item, index) => {
+                let coords;
+                if (item.gps_coordinates) {
+                    coords = [item.gps_coordinates.latitude, item.gps_coordinates.longitude];
+                } else if (item.geopoint) { // For backward compatibility
+                    coords = [item.geopoint.latitude, item.geopoint.longitude];
+                } else {
+                    return; // Skip if no coords
+                }
+                
+                const icon = getIconForType(item.data_type);
+                const marker = L.marker(coords, { icon: icon });
+
+                // --- Popup Content ---
+                const distance = item.distance_from_center_miles ? 
+                    ` (${item.distance_from_center_miles.toFixed(1)} miles from center)` : '';
+                
+                let popupContent = `
+                    <div class="popup-title">${item.title || item.data_type}</div>
+                    <div class="popup-type">${item.data_type}${distance}</div>
+                    ${item.address ? `<div>${item.address}</div>` : ''}
+                    ${item.rating ? `<div>Rating: ${item.rating} ⭐</div>` : ''}
+                    ${item.link ? `<a href="${item.link}" target="_blank" class="popup-link">More Info</a>` : ''}
+                `;
+                
+                // Bind popup
+                marker.bindPopup(popupContent);
+                
+                // --- Hover for Preview ---
+                let popupTimer;
+                let isClicked = false; // Track if this marker has been clicked
+                
+                marker.on('mouseover', function (e) {
+                    if (!isClicked) { // Only show hover popup if not clicked
+                        popupTimer = setTimeout(() => {
+                            this.openPopup();
+                        }, 200); // 0.2 second delay
+                    }
+                });
+                
+                marker.on('mouseout', function (e) {
+                    clearTimeout(popupTimer);
+                    if (!isClicked && this.isPopupOpen()) {
+                        this.closePopup();
+                    }
+                });
+
+                // --- Click for Persistent Popup ---
+                marker.on('click', function (e) {
+                    L.DomEvent.stopPropagation(e); // Prevent map click
+                    
+                    if (isClicked) {
+                        // Already clicked, so unclick it
+                        isClicked = false;
+                        this.closePopup();
+                        this.getElement()?.classList.remove('selected');
+                    } else {
+                        // Close any other open popups
+                        allMarkers.forEach(m => {
+                            if (m.marker !== this) {
+                                m.marker.closePopup();
+                                m.marker._isClicked = false;
+                                m.marker.getElement()?.classList.remove('selected');
+                            }
+                        });
+                        
+                        // Open this popup and keep it open
+                        isClicked = true;
+                        this._isClicked = true;
+                        this.openPopup();
+                        this.getElement()?.classList.add('selected');
+                    }
+                });
+
+                // --- Right-Click for Travel Time ---
+                marker.on('contextmenu', function (e) {
+                    L.DomEvent.stopPropagation(e); // Stop map's right-click
+                    handleRightClick(coords, item.title || item.data_type);
+                });
+
+                marker.addTo(layerGroups.data);
+                
+                // Store marker reference for filtering
+                allMarkers.push({
+                    marker: marker,
+                    category: item.data_type,
+                    data: item
+                });
+            });
+            
+            // Add map click handler to close all persistent popups
+            map.off('click.popups'); // Remove existing handler
+            map.on('click.popups', function() {
+                allMarkers.forEach(m => {
+                    m.marker.closePopup();
+                    m.marker._isClicked = false;
+                    m.marker.getElement()?.classList.remove('selected');
+                });
+            });
+            
+            // Create/update legend
+            createLegend();
+        }
+        
+        /**
+         * Handles the right-click logic for travel time.
+         */
+        async function handleRightClick(coords, name) {
+            rightClickedPoints.push({coords, name});
+            
+            if (rightClickedPoints.length === 2) {
+                const [p1, p2] = rightClickedPoints;
+                
+                // Show travel panel
+                const panel = document.getElementById('travel-panel');
+                panel.classList.remove('hidden');
+                document.getElementById('travel-time-text').innerText = `Calculating route from ${p1.name} to ${p2.name}...`;
+
+                try {
+                    // Call backend API for travel time
+                    const response = await fetch(`${API_URL}/api/travel-time`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ 
+                            from: p1.coords, 
+                            to: p2.coords 
+                        })
+                    });
+                    
+                    if (response.ok) {
+                        const data = await response.json();
+                        const text = data.is_estimate ? 
+                            `~${data.distance_miles.toFixed(1)} miles (straight line) / ~${data.duration_minutes.toFixed(0)} mins (estimate)` :
+                            `${data.distance_miles.toFixed(1)} miles / ${data.duration_formatted} driving`;
+                        document.getElementById('travel-time-text').innerText = text;
+                    } else {
+                        // Fallback to simple calculation
+                        const distance = haversine(p1.coords, p2.coords);
+                        document.getElementById('travel-time-text').innerText = 
+                            `~${distance.toFixed(1)} miles (straight line)`;
+                    }
+                } catch (error) {
+                    // Fallback to simple calculation
+                    const distance = haversine(p1.coords, p2.coords);
+                    document.getElementById('travel-time-text').innerText = 
+                        `~${distance.toFixed(1)} miles (straight line)`;
+                }
+                
+                rightClickedPoints = []; // Reset
+            } else {
+                // Show notification for first click
+                const panel = document.getElementById('travel-panel');
+                panel.classList.remove('hidden');
+                document.getElementById('travel-time-text').innerText = `Selected ${name}. Right-click another point for travel time.`;
+            }
+        }
+
+        /**
+         * Generic haversine distance function (returns miles)
+         */
+        function haversine(coord1, coord2) {
+            const R = 3959; // Earth radius in miles
+            const [lat1, lon1] = coord1.map(c => c * Math.PI / 180);
+            const [lat2, lon2] = coord2.map(c => c * Math.PI / 180);
+            const dlat = lat2 - lat1;
+            const dlon = lon2 - lon1;
+            const a = Math.sin(dlat / 2)**2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dlon / 2)**2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        // --- UI Prompt Functions ---
+        
+        function showPrompt({ title, body, inputs, buttons, isLoading = false }) {
+            const panel = document.getElementById('info-panel');
+            document.getElementById('info-title').innerText = title;
+            document.getElementById('info-body').innerHTML = body; // Changed to innerHTML for formatting
+            
+            const inputsContainer = document.getElementById('info-inputs');
+            inputsContainer.innerHTML = ''; // Clear old inputs
+            if (isLoading) {
+                inputsContainer.innerHTML = '<div class="spinner"></div>';
+            } else if (inputs) {
+                inputs.forEach(input => {
+                    inputsContainer.innerHTML += `
+                        <label class="block">
+                            <span class="text-gray-700">${input.label}</span>
+                            <input type="${input.type}" id="${input.id}" placeholder="${input.placeholder}" value="${input.value || ''}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 px-3 py-2 border">
+                        </label>
+                    `;
+                });
+            }
+            
+            const buttonsContainer = document.getElementById('info-buttons');
+            buttonsContainer.innerHTML = ''; // Clear old buttons
+            if (buttons) {
+                buttons.forEach(button => {
+                    const btn = document.createElement('button');
+                    btn.innerText = button.text;
+                    btn.className = button.isPrimary ? 
+                        "px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50" :
+                        "px-4 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300 disabled:opacity-50";
+                    btn.onclick = () => {
+                        // Don't hide panel if callback returns false (for validation)
+                        const result = button.callback();
+                        if (result !== false) {
+                            panel.classList.add('hidden');
+                        }
+                    };
+                    buttonsContainer.appendChild(btn);
+                });
+            }
+            
+            panel.classList.remove('hidden');
+        }
+        
+        // --- API Helper ---
+
+        async function handleApiError(response, panelTitle) {
+            let errorMsg = "An unknown error occurred.";
+            try {
+                const errorData = await response.json();
+                errorMsg = errorData.error_message || JSON.stringify(errorData);
+            } catch (e) {
+                errorMsg = `Server returned status ${response.status}. Could not parse error.`;
+            }
+            
+            showPrompt({
+                title: `Error in: ${panelTitle}`,
+                body: errorMsg,
+                buttons: [{
+                    text: "Close", isPrimary: true, callback: () => {}
+                }]
+            });
+            return false; // Indicate failure
+        }
+
+        // --- Application Flow ---
+
+        /**
+         * Step 1: Ask user for the two initial locations.
+         */
+        function showInitialPrompt() {
+            clearMap();
+            showPrompt({
+                title: "Start Your Analysis",
+                body: "Enter two locations to define the diameter of your search area.",
+                inputs: [
+                    { label: "Location 1", id: "loc1-name", type: "text", placeholder: "Eiffel Tower, Paris", value: "Eiffel Tower, Paris" },
+                    { label: "Location 2", id: "loc2-name", type: "text", placeholder: "Louvre Museum, Paris", value: "Louvre Museum, Paris" }
+                ],
+                buttons: [{
+                    text: "Start", isPrimary: true, callback: handleStep1_Geocode
+                }]
+            });
+        }
+        
+        /**
+         * Step 1 (Callback): Call backend to geocode and get circle.
+         */
+        async function handleStep1_Geocode() {
+            const loc1 = document.getElementById('loc1-name').value;
+            const loc2 = document.getElementById('loc2-name').value;
+            
+            if (!loc1 || !loc2) {
+                alert("Please enter two locations."); 
+                return false; // Don't close prompt
+            }
+            
+            showPrompt({ title: "Geocoding...", body: "Finding locations and calculating distance...", isLoading: true });
+            
+            try {
+                const response = await fetch(`${API_URL}/api/step1-geocode`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ loc1_name: loc1, loc2_name: loc2 })
+                });
+
+                if (!response.ok) return await handleApiError(response, "Geocoding");
+                
+                globalState = await response.json();
+                
+                drawInitialPointsAndCircle(
+                    globalState.location_1_coords,
+                    globalState.location_2_coords,
+                    globalState.circle_midpoint,
+                    globalState.circle_radius_miles
+                );
+                
+                showLatticePrompt(); // Go to next step
+                
+            } catch (err) {
+                handleApiError({ status: 500, json: () => ({ error_message: err.message }) }, "Network Error");
+            }
+        }
+        
+        /**
+         * Step 2: Ask user for lattice density and K days.
+         */
+        function showLatticePrompt() {
+             showPrompt({
+                title: "Set Parameters",
+                body: `<strong>Distance:</strong> ${globalState.distance_miles.toFixed(1)} miles<br><br>Enter lattice density (e.g., 3 for a 3×3 grid) and number of days to look ahead for events and weather.`,
+                inputs: [
+                    { label: "Lattice Density (e.g., 3 for 3×3)", id: "lattice-density", type: "number", placeholder: "3", value: "3" },
+                    { label: "K Days (days ahead for events/weather)", id: "k-days", type: "number", placeholder: "3", value: "3" }
+                ],
+                buttons: [{
+                    text: "Generate Lattice", isPrimary: true, callback: handleStep2_Lattice
+                }]
+            });
+        }
+        
+        /**
+         * Step 2 (Callback): Call backend to generate lattice points.
+         */
+        async function handleStep2_Lattice() {
+            const density = document.getElementById('lattice-density').value;
+            const k_days = document.getElementById('k-days').value;
+            
+            if (!density || density < 2) {
+                alert("Please enter a lattice density of at least 2.");
+                return false;
+            }
+            
+            showPrompt({ title: "Generating Lattice...", body: "Calculating grid points within the circle...", isLoading: true });
+            
+            try {
+                const response = await fetch(`${API_URL}/api/step2-lattice`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        state: globalState, 
+                        lattice_density: density, 
+                        k_days: k_days 
+                    })
+                });
+
+                if (!response.ok) return await handleApiError(response, "Lattice Generation");
+                
+                globalState = await response.json();
+                drawLattice(globalState.lattice_points);
+                showConfirmationPrompt(); // Go to next step
+                
+            } catch (err) {
+                handleApiError({ status: 500, json: () => ({ error_message: err.message }) }, "Network Error");
+            }
+        }
+        
+        /**
+         * Step 3: Show lattice and ask for confirmation.
+         */
+        function showConfirmationPrompt() {
+            const estimatedCalls = globalState.lattice_points.length * 7;  // Updated estimate without events
+            showPrompt({
+                title: "Confirm Data Fetch",
+                body: `<strong>Generated ${globalState.lattice_points.length} lattice points</strong><br><br>
+                       This will perform approximately <strong>${estimatedCalls} API calls</strong> to fetch:<br>
+                       • Places (cafes, restaurants, museums, hotels, gas stations, sightseeing)<br>
+                       • Weather forecasts with temperature, wind, and precipitation<br><br>
+                       <em>Note: Only locations within the circle will be displayed.</em>`,
+                buttons: [
+                    { text: "Back", isPrimary: false, callback: showLatticePrompt },
+                    { text: "Fetch Data", isPrimary: true, callback: handleStep3_FetchData }
+                ]
+            });
+        }
+        
+        /**
+         * Step 3 (Callback): Call backend to fetch all data.
+         */
+        async function handleStep3_FetchData() {
+            showPrompt({
+                title: "Fetching Data...",
+                body: `Retrieving data for all lattice points...<br>This may take a moment.`,
+                isLoading: true
+            });
+            
+            try {
+                const response = await fetch(`${API_URL}/api/step3-fetch`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ state: globalState })
+                });
+
+                if (!response.ok) return await handleApiError(response, "Data Fetching");
+                
+                globalState = await response.json();
+                
+                // Clear lattice and draw final data
+                layerGroups.lattice.clearLayers();
+                drawDataPoints(globalState.all_fetched_data);
+                
+                // Draw lattice points with weather data
+                if (globalState.weather_by_point) {
+                    drawLattice(globalState.lattice_points);
+                }
+                
+                // Success message
+                showPrompt({
+                    title: "Data Loaded Successfully",
+                    body: `<strong>${globalState.all_fetched_data.length} locations found</strong><br><br>
+                           <strong>Tips:</strong><br>
+                           • Hover over any marker for quick preview (0.2s delay)<br>
+                           • <strong>Click any marker</strong> to keep popup open<br>
+                           • Click map to close persistent popups<br>
+                           • Right-click two markers for travel time<br>
+                           • <strong>Click orange lattice points</strong> for weather forecast<br>
+                           • Hover over lattice points for quick weather view<br>
+                           • Right-click legend items to filter categories`,
+                    buttons: [{
+                        text: "Close", isPrimary: true, callback: () => {}
+                    }]
+                });
+                
+            } catch (err) {
+                handleApiError({ status: 500, json: () => ({ error_message: err.message }) }, "Network Error");
+            }
+        }
+
+        // --- Start ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initMap();
+            showInitialPrompt(); // Start the real application flow
+        });
+
+    </script>
+</body>
+</html>
